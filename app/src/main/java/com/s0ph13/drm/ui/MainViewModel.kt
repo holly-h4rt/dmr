@@ -1,10 +1,10 @@
-package com.example.downloadmanager.ui
+package com.s0ph13.drm.ui
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.downloadmanager.App
-import com.example.downloadmanager.data.DownloadItem
+import com.s0ph13.drm.App
+import com.s0ph13.drm.data.DownloadItem
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn

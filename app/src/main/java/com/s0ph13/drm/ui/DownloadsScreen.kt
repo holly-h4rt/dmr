@@ -1,4 +1,4 @@
-package com.example.downloadmanager.ui
+package com.s0ph13.drm.ui
 
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -48,10 +48,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.downloadmanager.data.DownloadItem
-import com.example.downloadmanager.data.Status
-import com.example.downloadmanager.download.etaSeconds
-import com.example.downloadmanager.download.formatDuration
+import com.s0ph13.drm.data.DownloadItem
+import com.s0ph13.drm.data.Status
+import com.s0ph13.drm.download.etaSeconds
+import com.s0ph13.drm.download.formatDuration
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.File
 

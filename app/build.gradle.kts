@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.downloadmanager"
+    namespace = "com.s0ph13.drm"
     compileSdk = 35
 
     defaultConfig {

@@ -1,4 +1,4 @@
-package com.example.downloadmanager.data
+package com.s0ph13.drm.data
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey

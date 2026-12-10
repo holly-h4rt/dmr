@@ -1,4 +1,4 @@
-package com.example.downloadmanager.download
+package com.s0ph13.drm.download
 
 import android.content.ContentValues
 import android.content.Context
@@ -9,9 +9,9 @@ import android.os.SystemClock
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import androidx.annotation.RequiresApi
-import com.example.downloadmanager.data.DownloadDao
-import com.example.downloadmanager.data.DownloadItem
-import com.example.downloadmanager.data.Status
+import com.s0ph13.drm.data.DownloadDao
+import com.s0ph13.drm.data.DownloadItem
+import com.s0ph13.drm.data.Status
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

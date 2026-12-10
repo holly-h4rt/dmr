@@ -1,14 +1,14 @@
-package com.example.downloadmanager
+package com.s0ph13.drm
 
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import androidx.room.Room
-import com.example.downloadmanager.data.AppDatabase
-import com.example.downloadmanager.data.MIGRATION_1_2
-import com.example.downloadmanager.data.MIGRATION_2_3
-import com.example.downloadmanager.download.DownloadEngine
-import com.example.downloadmanager.download.DownloadService
+import com.s0ph13.drm.data.AppDatabase
+import com.s0ph13.drm.data.MIGRATION_1_2
+import com.s0ph13.drm.data.MIGRATION_2_3
+import com.s0ph13.drm.download.DownloadEngine
+import com.s0ph13.drm.download.DownloadService
 
 class App : Application() {
     lateinit var db: AppDatabase

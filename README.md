@@ -28,7 +28,7 @@ CI builds a debug APK on every push (`.github/workflows/build.yml`).
 
 ## Layout
 ```
-app/src/main/java/com/example/downloadmanager/
+app/src/main/java/com/s0ph13/drm/
   App.kt                  Application: DB, engine, notification channel
   data/                   Room entity, DAO, database
   download/DownloadEngine.kt   Download logic (resume, queue, pause)
