@@ -11,7 +11,7 @@ A small, modern download manager for Android.
 - Foreground service with an aggregate progress notification
 - Share a link from any app into the manager
 - Warns and asks for confirmation before downloading over plain HTTP
-- Uses the server's file name from `Content-Disposition` when you don't type one (including RFC 5987 `filename*`); a name you type is kept
+- Uses the server's file name from `Content-Disposition` when you don't type one (including RFC 5987 `filename*`), otherwise infers the extension from `Content-Type`; a name you type is kept
 - Choose the download folder (gear icon): any folder via the system picker, or the default
 - Finished files are published to the chosen folder (Storage Access Framework) or, on Android 10+, to the public Downloads collection via MediaStore; files left in app storage open through `FileProvider`
 
@@ -44,10 +44,12 @@ app/src/main/java/com/s0ph13/drm/
   download/DownloadEngine.kt    Download logic (resume, validators, queue, pause, publishing)
   download/DownloadService.kt   Foreground service + aggregate notification
   download/ContentDisposition.kt HTTP file-name parsing (RFC 6266 / RFC 5987)
+  download/ContentType.kt       Extension inference from `Content-Type`
   download/SpeedTracker.kt      Smoothed speed, ETA and duration formatting
   ui/                           Compose screen, ViewModel, MainActivity
 app/src/test/java/com/s0ph13/drm/download/
   ContentDispositionTest.kt     Unit tests for header parsing
+  ContentTypeTest.kt            Unit tests for content-type parsing
 ```
 
 ## roadmap

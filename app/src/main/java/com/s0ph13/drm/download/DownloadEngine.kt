@@ -204,7 +204,7 @@ class DownloadEngine(
                 dao.updateValidators(id, response.header("ETag"), response.header("Last-Modified"))
             }
 
-            val (target, displayName) = applyContentDisposition(id, item, file, response)
+            val (target, displayName) = applyFileName(id, item, file, response)
 
             val body = response.body ?: throw PermanentDownloadException("Empty response")
             val length = body.contentLength()
@@ -241,10 +241,11 @@ class DownloadEngine(
     }
 
     /**
-     * Renames the partial file to the name advertised by the server, unless the user
-     * supplied a name. Returns the file to write to and the name to show/publish.
+     * Picks the final file name unless the user supplied one: the `Content-Disposition`
+     * name when present, otherwise the current name with an extension inferred from
+     * `Content-Type` if it has none. Returns the file to write to and the name to show/publish.
      */
-    private suspend fun applyContentDisposition(
+    private suspend fun applyFileName(
         id: Long,
         item: DownloadItem,
         file: File,
@@ -252,8 +253,20 @@ class DownloadEngine(
     ): Pair<File, String> {
         if (item.nameLocked) return file to item.fileName
         val serverName = ContentDisposition.fileName(response.header("Content-Disposition"))
-            ?: return file to item.fileName
-        val name = sanitize(serverName)
+        if (serverName != null) return rename(id, item, file, sanitize(serverName))
+        if (file.extension.isNotEmpty()) return file to item.fileName
+        val extension = ContentType.extension(response.header("Content-Type")) {
+            MimeTypeMap.getSingleton().getExtensionFromMimeType(it)
+        } ?: return file to item.fileName
+        return rename(id, item, file, sanitize("${item.fileName}.$extension"))
+    }
+
+    private suspend fun rename(
+        id: Long,
+        item: DownloadItem,
+        file: File,
+        name: String
+    ): Pair<File, String> {
         if (name == item.fileName) return file to item.fileName
         val dir = file.parentFile ?: return file to item.fileName
         val target = synchronized(nameLock) {
