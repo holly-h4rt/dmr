@@ -15,5 +15,7 @@ data class DownloadItem(
     val downloadedBytes: Long = 0,
     val status: Status = Status.QUEUED,
     val error: String? = null,
+    /** content:// Uri in public Downloads once published via MediaStore (API 29+); null otherwise. */
+    val publicUri: String? = null,
     val createdAt: Long = System.currentTimeMillis()
 )
