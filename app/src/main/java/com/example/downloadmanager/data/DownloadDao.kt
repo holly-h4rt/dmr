@@ -28,6 +28,9 @@ interface DownloadDao {
     @Query("UPDATE downloads SET status = 'COMPLETED', downloadedBytes = :bytes, totalBytes = :bytes, error = NULL WHERE id = :id")
     suspend fun complete(id: Long, bytes: Long)
 
+    @Query("UPDATE downloads SET status = 'COMPLETED', downloadedBytes = :bytes, totalBytes = :bytes, error = NULL, publicUri = :uri, fileName = :name WHERE id = :id")
+    suspend fun completePublished(id: Long, bytes: Long, uri: String, name: String)
+
     @Query("UPDATE downloads SET status = 'PAUSED' WHERE id = :id AND status IN ('QUEUED','DOWNLOADING')")
     suspend fun pause(id: Long)
 

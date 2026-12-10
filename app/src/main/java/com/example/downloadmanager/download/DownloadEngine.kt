@@ -1,8 +1,14 @@
 package com.example.downloadmanager.download
 
+import android.content.ContentValues
 import android.content.Context
+import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import android.os.SystemClock
+import android.provider.MediaStore
+import android.webkit.MimeTypeMap
+import androidx.annotation.RequiresApi
 import com.example.downloadmanager.data.DownloadDao
 import com.example.downloadmanager.data.DownloadItem
 import com.example.downloadmanager.data.Status
@@ -87,7 +93,12 @@ class DownloadEngine(
         scope.launch {
             val item = dao.get(id)
             jobs.remove(id)?.cancelAndJoin()
-            item?.let { File(it.filePath).delete() }
+            item?.let {
+                File(it.filePath).delete()
+                it.publicUri?.let { uri ->
+                    runCatching { context.contentResolver.delete(Uri.parse(uri), null, null) }
+                }
+            }
             dao.delete(id)
         }
     }
@@ -108,7 +119,7 @@ class DownloadEngine(
                     val total = response.header("Content-Range")
                         ?.substringAfter('/')?.toLongOrNull()
                     if (total != null && total == offset) {
-                        dao.complete(id, offset)
+                        finish(id, file, offset, item.fileName)
                         return
                     }
                     file.delete()
@@ -144,12 +155,67 @@ class DownloadEngine(
                     }
                 }
                 if (total > 0 && done != total) throw IOException("Incomplete download")
-                dao.complete(id, done)
+                finish(id, file, done, item.fileName)
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             dao.updateStatus(id, Status.FAILED, e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    /**
+     * Marks the download complete. On Android 10+ the finished file is first moved into the
+     * public Downloads collection; if that fails (or on older versions) it stays in the
+     * app-specific folder.
+     */
+    private suspend fun finish(id: Long, file: File, bytes: Long, displayName: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val published = publishToDownloads(file, displayName)
+            if (published != null) {
+                dao.completePublished(id, bytes, published.first, published.second)
+                file.delete()
+                return
+            }
+        }
+        dao.complete(id, bytes)
+    }
+
+    /** Copies [file] into MediaStore.Downloads. Returns (uri, final display name) or null on failure. */
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private suspend fun publishToDownloads(file: File, displayName: String): Pair<String, String>? {
+        val resolver = context.contentResolver
+        val mime = MimeTypeMap.getSingleton()
+            .getMimeTypeFromExtension(file.extension.lowercase()) ?: "application/octet-stream"
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, displayName)
+            put(MediaStore.Downloads.MIME_TYPE, mime)
+            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
+        try {
+            val out = resolver.openOutputStream(uri) ?: throw IOException("Cannot open output stream")
+            out.use { output ->
+                file.inputStream().use { input ->
+                    val buffer = ByteArray(BUFFER_SIZE)
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val read = input.read(buffer)
+                        if (read == -1) break
+                        output.write(buffer, 0, read)
+                    }
+                }
+            }
+            resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+            // MediaStore renames on collision ("name (1).ext"), so read back the real name.
+            val finalName = resolver.query(uri, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)
+                ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: displayName
+            return uri.toString() to finalName
+        } catch (e: Exception) {
+            runCatching { resolver.delete(uri, null, null) } // don't leave a pending/partial entry
+            if (e is CancellationException) throw e
+            return null
         }
     }
 

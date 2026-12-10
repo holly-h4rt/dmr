@@ -3,6 +3,7 @@ package com.example.downloadmanager.ui
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.text.format.Formatter
 import android.webkit.MimeTypeMap
 import android.widget.Toast
@@ -210,13 +211,30 @@ private fun AddDialog(
 }
 
 private fun openFile(context: Context, item: DownloadItem) {
-    val file = File(item.filePath)
-    if (!file.exists()) {
-        Toast.makeText(context, "File no longer exists", Toast.LENGTH_SHORT).show()
-        return
+    val uri: Uri
+    val mime: String
+    if (item.publicUri != null) {
+        uri = Uri.parse(item.publicUri)
+        mime = context.contentResolver.getType(uri)
+            ?: MimeTypeMap.getSingleton()
+                .getMimeTypeFromExtension(item.fileName.substringAfterLast('.', "").lowercase())
+            ?: "*/*"
+        val exists = runCatching {
+            context.contentResolver.openFileDescriptor(uri, "r")?.use { true } ?: false
+        }.getOrDefault(false)
+        if (!exists) {
+            Toast.makeText(context, "File no longer exists", Toast.LENGTH_SHORT).show()
+            return
+        }
+    } else {
+        val file = File(item.filePath)
+        if (!file.exists()) {
+            Toast.makeText(context, "File no longer exists", Toast.LENGTH_SHORT).show()
+            return
+        }
+        uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "*/*"
     }
-    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-    val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "*/*"
     val intent = Intent(Intent.ACTION_VIEW)
         .setDataAndType(uri, mime)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
