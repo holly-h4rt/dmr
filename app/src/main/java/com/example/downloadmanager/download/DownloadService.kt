@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.text.format.Formatter
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -17,6 +18,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /** Keeps the process alive while downloads run and shows aggregate progress. */
@@ -38,30 +40,44 @@ class DownloadService : Service() {
     }
 
     private fun observe() {
-        val dao = (application as App).db.dao()
+        val app = application as App
+        val dao = app.db.dao()
         val nm = getSystemService(NotificationManager::class.java)
         scope.launch {
-            dao.observeActive().collect { active ->
-                if (active.isEmpty()) {
-                    ServiceCompat.stopForeground(this@DownloadService, ServiceCompat.STOP_FOREGROUND_REMOVE)
-                    stopSelf()
-                    return@collect
+            combine(dao.observeActive(), app.engine.speeds) { active, speeds -> active to speeds }
+                .collect { (active, speeds) ->
+                    if (active.isEmpty()) {
+                        ServiceCompat.stopForeground(this@DownloadService, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                        return@collect
+                    }
+                    val known = active.filter { it.totalBytes > 0 }
+                    val total = known.sumOf { it.totalBytes }
+                    val done = known.sumOf { it.downloadedBytes }
+                    val percent = if (total > 0) (done * 100 / total).toInt() else 0
+                    val title = if (active.size == 1) active.first().fileName else "${active.size} downloads"
+                    val bps = known.sumOf { speeds[it.id] ?: 0L }
+                    val eta = etaSeconds(total - done, bps)
+                    val text = buildString {
+                        append(if (total <= 0) "Downloading" else "$percent%")
+                        if (bps > 0) append(" • ${Formatter.formatShortFileSize(this@DownloadService, bps)}/s")
+                        if (eta != null) append(" • ${formatDuration(eta)} left")
+                    }
+                    nm.notify(NOTIFICATION_ID, buildNotification(title, percent, total <= 0, text))
                 }
-                val known = active.filter { it.totalBytes > 0 }
-                val total = known.sumOf { it.totalBytes }
-                val done = known.sumOf { it.downloadedBytes }
-                val percent = if (total > 0) (done * 100 / total).toInt() else 0
-                val title = if (active.size == 1) active.first().fileName else "${active.size} downloads"
-                nm.notify(NOTIFICATION_ID, buildNotification(title, percent, total <= 0))
-            }
         }
     }
 
-    private fun buildNotification(title: String, percent: Int, indeterminate: Boolean) =
+    private fun buildNotification(
+        title: String,
+        percent: Int,
+        indeterminate: Boolean,
+        text: String? = null
+    ) =
         NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(title)
-            .setContentText(if (indeterminate) "Downloading" else "$percent%")
+            .setContentText(text ?: if (indeterminate) "Downloading" else "$percent%")
             .setProgress(100, percent, indeterminate)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
