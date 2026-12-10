@@ -1,4 +1,4 @@
-package com.example.downloadmanager.data
+package com.s0ph13.drm.data
 
 import androidx.room.Database
 import androidx.room.RoomDatabase

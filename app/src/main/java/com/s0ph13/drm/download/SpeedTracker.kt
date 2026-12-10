@@ -1,4 +1,4 @@
-package com.example.downloadmanager.download
+package com.s0ph13.drm.download
 
 /**
  * Smooths transfer speed with an exponential moving average so the displayed rate and ETA

@@ -1,4 +1,4 @@
-package com.example.downloadmanager.download
+package com.s0ph13.drm.download
 
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -12,8 +12,8 @@ import android.text.format.Formatter
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import com.example.downloadmanager.App
-import com.example.downloadmanager.ui.MainActivity
+import com.s0ph13.drm.App
+import com.s0ph13.drm.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

@@ -1,4 +1,4 @@
-package com.example.downloadmanager.ui
+package com.s0ph13.drm.ui
 
 import android.Manifest
 import android.content.Intent

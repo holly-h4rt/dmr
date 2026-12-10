@@ -1,4 +1,4 @@
-package com.example.downloadmanager.download
+package com.s0ph13.drm.download
 
 import android.content.ContentValues
 import android.content.Context
@@ -6,12 +6,15 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.SystemClock
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import androidx.annotation.RequiresApi
-import com.example.downloadmanager.data.DownloadDao
-import com.example.downloadmanager.data.DownloadItem
-import com.example.downloadmanager.data.Status
+import com.s0ph13.drm.data.AppSettings
+import com.s0ph13.drm.data.DownloadDao
+import com.s0ph13.drm.data.DownloadItem
+import com.s0ph13.drm.data.Status
+import com.s0ph13.drm.data.hasWriteAccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +37,7 @@ import okhttp3.Response
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.OutputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
@@ -43,7 +47,8 @@ import java.util.concurrent.TimeUnit
  */
 class DownloadEngine(
     private val context: Context,
-    private val dao: DownloadDao
+    private val dao: DownloadDao,
+    private val settings: AppSettings
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val jobs = ConcurrentHashMap<Long, Job>()
@@ -105,9 +110,7 @@ class DownloadEngine(
             jobs.remove(id)?.cancelAndJoin()
             item?.let {
                 File(it.filePath).delete()
-                it.publicUri?.let { uri ->
-                    runCatching { context.contentResolver.delete(Uri.parse(uri), null, null) }
-                }
+                it.publicUri?.let { uri -> deletePublished(Uri.parse(uri)) }
             }
             dao.delete(id)
         }
@@ -214,20 +217,55 @@ class DownloadEngine(
     }
 
     /**
-     * Marks the download complete. On Android 10+ the finished file is first moved into the
-     * public Downloads collection; if that fails (or on older versions) it stays in the
-     * app-specific folder.
+     * Marks the download complete and moves the finished file to its final location:
+     * the folder the user picked, else (Android 10+) the public Downloads collection.
+     * If neither works the file stays in the app-specific folder.
+     *
+     * The location is read when the download finishes, so changing it affects downloads
+     * that are still in progress.
      */
     private suspend fun finish(id: Long, file: File, bytes: Long, displayName: String) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val published = publishToDownloads(file, displayName)
-            if (published != null) {
-                dao.completePublished(id, bytes, published.first, published.second)
-                file.delete()
-                return
-            }
+        val published = publishToSelectedFolder(file, displayName)
+            ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) publishToDownloads(file, displayName) else null
+        if (published != null) {
+            dao.completePublished(id, bytes, published.first, published.second)
+            file.delete()
+            return
         }
         dao.complete(id, bytes)
+    }
+
+    /**
+     * Copies [file] into the folder chosen in settings (Storage Access Framework).
+     * Returns (uri, final display name), or null if no folder is set, the grant was revoked,
+     * or the copy failed.
+     */
+    private suspend fun publishToSelectedFolder(file: File, displayName: String): Pair<String, String>? {
+        val tree = settings.downloadTreeUri.value?.let(Uri::parse) ?: return null
+        if (!hasWriteAccess(context, tree)) return null
+        val resolver = context.contentResolver
+        val parent = DocumentsContract.buildDocumentUriUsingTree(
+            tree, DocumentsContract.getTreeDocumentId(tree)
+        )
+        val mime = MimeTypeMap.getSingleton()
+            .getMimeTypeFromExtension(file.extension.lowercase()) ?: "application/octet-stream"
+        var created: Uri? = null
+        try {
+            val uri = DocumentsContract.createDocument(resolver, parent, mime, displayName)
+                ?: return null
+            created = uri
+            val out = resolver.openOutputStream(uri, "w") ?: throw IOException("Cannot open output stream")
+            out.use { copyFile(file, it) }
+            // The provider renames on collision ("name (1).ext"), so read back the real name.
+            val finalName = resolver.query(
+                uri, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null
+            )?.use { if (it.moveToFirst()) it.getString(0) else null } ?: displayName
+            return uri.toString() to finalName
+        } catch (e: Exception) {
+            created?.let { runCatching { DocumentsContract.deleteDocument(resolver, it) } }
+            if (e is CancellationException) throw e
+            return null
+        }
     }
 
     /** Copies [file] into MediaStore.Downloads. Returns (uri, final display name) or null on failure. */
@@ -245,17 +283,7 @@ class DownloadEngine(
         val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
         try {
             val out = resolver.openOutputStream(uri) ?: throw IOException("Cannot open output stream")
-            out.use { output ->
-                file.inputStream().use { input ->
-                    val buffer = ByteArray(BUFFER_SIZE)
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val read = input.read(buffer)
-                        if (read == -1) break
-                        output.write(buffer, 0, read)
-                    }
-                }
-            }
+            out.use { copyFile(file, it) }
             resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
             // MediaStore renames on collision ("name (1).ext"), so read back the real name.
             val finalName = resolver.query(uri, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)
@@ -265,6 +293,29 @@ class DownloadEngine(
             runCatching { resolver.delete(uri, null, null) } // don't leave a pending/partial entry
             if (e is CancellationException) throw e
             return null
+        }
+    }
+
+    private suspend fun copyFile(file: File, output: OutputStream) {
+        file.inputStream().use { input ->
+            val buffer = ByteArray(BUFFER_SIZE)
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val read = input.read(buffer)
+                if (read == -1) break
+                output.write(buffer, 0, read)
+            }
+        }
+    }
+
+    /** Deletes a published file, whether it lives in MediaStore or in a user-picked SAF folder. */
+    private fun deletePublished(uri: Uri) {
+        runCatching {
+            if (DocumentsContract.isDocumentUri(context, uri)) {
+                DocumentsContract.deleteDocument(context.contentResolver, uri)
+            } else {
+                context.contentResolver.delete(uri, null, null)
+            }
         }
     }
 

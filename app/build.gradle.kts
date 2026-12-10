@@ -6,11 +6,11 @@ plugins {
 }
 
 android {
-    namespace = "com.example.downloadmanager"
+    namespace = "com.s0ph13.drm"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.example.downloadmanager"
+        applicationId = "com.s0ph13.drm"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
