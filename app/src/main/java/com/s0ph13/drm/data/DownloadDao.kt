@@ -31,6 +31,15 @@ interface DownloadDao {
     @Query("UPDATE downloads SET status = :status, error = :error WHERE id = :id")
     suspend fun updateStatus(id: Long, status: Status, error: String?)
 
+    @Query("UPDATE downloads SET status = 'FAILED', error = :error, retryOnReconnect = :retryOnReconnect WHERE id = :id")
+    suspend fun fail(id: Long, error: String?, retryOnReconnect: Boolean)
+
+    @Query("UPDATE downloads SET retryOnReconnect = 0 WHERE id = :id")
+    suspend fun clearRetryOnReconnect(id: Long)
+
+    @Query("SELECT * FROM downloads WHERE status = 'FAILED' AND retryOnReconnect = 1")
+    suspend fun retryable(): List<DownloadItem>
+
     @Query("UPDATE downloads SET status = 'COMPLETED', downloadedBytes = :bytes, totalBytes = :bytes, error = NULL WHERE id = :id")
     suspend fun complete(id: Long, bytes: Long)
 

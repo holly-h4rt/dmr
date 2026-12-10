@@ -2,6 +2,8 @@ package com.s0ph13.drm.download
 
 import android.content.ContentValues
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -54,6 +56,7 @@ class DownloadEngine(
     private val jobs = ConcurrentHashMap<Long, Job>()
     private val limiter = Semaphore(MAX_PARALLEL)
     private val nameLock = Any()
+    private var monitoring = false
 
     private val _speeds = MutableStateFlow<Map<Long, Long>>(emptyMap())
 
@@ -67,7 +70,24 @@ class DownloadEngine(
         .build()
 
     fun recoverInterrupted() {
-        scope.launch { dao.pauseInterrupted() }
+        scope.launch {
+            dao.pauseInterrupted()
+            startNetworkMonitoring()
+        }
+    }
+
+    /** Retries downloads whose last failure was a network error. */
+    fun retryPending() {
+        scope.launch { dao.retryable().forEach { start(it.id) } }
+    }
+
+    private fun startNetworkMonitoring() {
+        if (monitoring) return
+        monitoring = true
+        val manager = context.getSystemService(ConnectivityManager::class.java) ?: return
+        manager.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = retryPending()
+        })
     }
 
     suspend fun enqueue(url: String, requestedName: String?): Long {
@@ -97,6 +117,7 @@ class DownloadEngine(
         if (previous?.isActive == true) return
         jobs[id] = scope.launch {
             previous?.join() // let a cancelled run finish releasing the file first
+            dao.clearRetryOnReconnect(id)
             dao.updateStatus(id, Status.QUEUED, null)
             DownloadService.start(context)
             limiter.withPermit { download(id) }
@@ -137,8 +158,13 @@ class DownloadEngine(
             }
         } catch (e: CancellationException) {
             throw e
+        } catch (e: PermanentDownloadException) {
+            dao.fail(id, e.message ?: e.javaClass.simpleName, retryOnReconnect = false)
+        } catch (e: IOException) {
+            // Network problems are worth retrying once connectivity returns.
+            dao.fail(id, e.message ?: e.javaClass.simpleName, retryOnReconnect = true)
         } catch (e: Exception) {
-            dao.updateStatus(id, Status.FAILED, e.message ?: e.javaClass.simpleName)
+            dao.fail(id, e.message ?: e.javaClass.simpleName, retryOnReconnect = false)
         } finally {
             _speeds.update { it - id }
         }
@@ -167,9 +193,9 @@ class DownloadEngine(
                 }
                 file.delete()
                 file.createNewFile()
-                throw IOException("Partial file no longer matches the server; restarting. Tap Retry.")
+                throw PermanentDownloadException("Partial file no longer matches the server; restarting. Tap Retry.")
             }
-            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+            if (!response.isSuccessful) throw PermanentDownloadException("HTTP ${response.code}")
 
             val append = response.code == 206
             if (append && !validatorsMatch(item, response)) return false
@@ -180,7 +206,7 @@ class DownloadEngine(
 
             val (target, displayName) = applyContentDisposition(id, item, file, response)
 
-            val body = response.body ?: throw IOException("Empty response")
+            val body = response.body ?: throw PermanentDownloadException("Empty response")
             val length = body.contentLength()
             val total = if (length >= 0) length + offset else -1L
             var done = offset
@@ -380,6 +406,9 @@ class DownloadEngine(
         }
         return candidate
     }
+
+    /** A failure that retrying won't fix, e.g. an HTTP error or a stale partial file. */
+    private class PermanentDownloadException(message: String) : IOException(message)
 
     private companion object {
         const val MAX_PARALLEL = 3

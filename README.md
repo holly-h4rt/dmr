@@ -6,6 +6,7 @@ A small, modern download manager for Android.
 - Resumable downloads (HTTP `Range`) validated with `If-Range` / `ETag` / `Last-Modified`; state lives in Room, so downloads survive app restarts
 - Up to 3 parallel downloads, the rest queue
 - Pause / resume / retry / cancel / delete
+- Automatically retries downloads interrupted by a network drop when connectivity returns
 - Live speed and ETA per download and in the notification (smoothed with an exponential moving average)
 - Foreground service with an aggregate progress notification
 - Share a link from any app into the manager
@@ -50,4 +51,4 @@ app/src/test/java/com/s0ph13/drm/download/
 ```
 
 ## roadmap
-- Ideas: auto-retry on reconnect, Wi-Fi-only option, segmented (multi-connection) downloads.
+- Ideas: Wi-Fi-only option, segmented (multi-connection) downloads.

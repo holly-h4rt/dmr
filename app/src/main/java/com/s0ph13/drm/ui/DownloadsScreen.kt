@@ -220,7 +220,10 @@ private fun DownloadRow(
                 Status.DOWNLOADING -> "Downloading"
                 Status.PAUSED -> "Paused"
                 Status.COMPLETED -> "Completed"
-                Status.FAILED -> "Failed: ${item.error ?: "unknown error"}"
+                Status.FAILED -> buildString {
+                    append("Failed: ${item.error ?: "unknown error"}")
+                    if (item.retryOnReconnect) append(" • retries when back online")
+                }
             }
             val rate = if (item.status == Status.DOWNLOADING && speedBps != null && speedBps > 0) {
                 val eta = if (item.totalBytes > 0)

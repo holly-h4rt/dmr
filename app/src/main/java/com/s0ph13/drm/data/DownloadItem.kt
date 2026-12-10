@@ -19,6 +19,9 @@ data class DownloadItem(
     val downloadedBytes: Long = 0,
     val status: Status = Status.QUEUED,
     val error: String? = null,
+    /** True when the last failure was a network error, so it can be retried automatically on reconnect. */
+    @ColumnInfo(defaultValue = "0")
+    val retryOnReconnect: Boolean = false,
     /** content:// Uri of the finished file once moved to public Downloads (MediaStore) or the user's chosen folder (SAF); null otherwise. */
     val publicUri: String? = null,
     /** Validators from the original response, used to detect a changed file on resume. */
