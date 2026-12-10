@@ -10,7 +10,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.50ph13.drm"
+        applicationId = "com.s0ph13.drm"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
