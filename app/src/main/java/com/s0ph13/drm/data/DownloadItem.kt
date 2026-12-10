@@ -15,7 +15,7 @@ data class DownloadItem(
     val downloadedBytes: Long = 0,
     val status: Status = Status.QUEUED,
     val error: String? = null,
-    /** content:// Uri in public Downloads once published via MediaStore (API 29+); null otherwise. */
+    /** content:// Uri of the finished file once moved to public Downloads (MediaStore) or the user's chosen folder (SAF); null otherwise. */
     val publicUri: String? = null,
     /** Validators from the original response, used to detect a changed file on resume. */
     val etag: String? = null,

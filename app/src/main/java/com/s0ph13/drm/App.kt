@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import androidx.room.Room
 import com.s0ph13.drm.data.AppDatabase
+import com.s0ph13.drm.data.AppSettings
 import com.s0ph13.drm.data.MIGRATION_1_2
 import com.s0ph13.drm.data.MIGRATION_2_3
 import com.s0ph13.drm.download.DownloadEngine
@@ -12,6 +13,8 @@ import com.s0ph13.drm.download.DownloadService
 
 class App : Application() {
     lateinit var db: AppDatabase
+        private set
+    lateinit var settings: AppSettings
         private set
     lateinit var engine: DownloadEngine
         private set
@@ -21,7 +24,8 @@ class App : Application() {
         db = Room.databaseBuilder(this, AppDatabase::class.java, "downloads.db")
             .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
             .build()
-        engine = DownloadEngine(this, db.dao())
+        settings = AppSettings(this)
+        engine = DownloadEngine(this, db.dao(), settings)
 
         val channel = NotificationChannel(
             DownloadService.CHANNEL_ID,

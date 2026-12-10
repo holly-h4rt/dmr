@@ -1,6 +1,8 @@
 package com.s0ph13.drm.ui
 
 import android.app.Application
+import android.content.Intent
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.s0ph13.drm.App
@@ -19,6 +21,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Live bytes/second per running download id. */
     val speeds: StateFlow<Map<Long, Long>> get() = engine.speeds
+
+    /** Tree Uri of the chosen download folder, or null for the default location. */
+    val downloadFolder: StateFlow<String?> get() = container.settings.downloadTreeUri
+
+    fun setDownloadFolder(uri: Uri) {
+        val resolver = container.contentResolver
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        runCatching { resolver.takePersistableUriPermission(uri, flags) }
+        releaseCurrentFolderGrant(except = uri.toString())
+        container.settings.setDownloadTreeUri(uri.toString())
+    }
+
+    fun resetDownloadFolder() {
+        releaseCurrentFolderGrant(except = null)
+        container.settings.setDownloadTreeUri(null)
+    }
+
+    private fun releaseCurrentFolderGrant(except: String?) {
+        val old = container.settings.downloadTreeUri.value ?: return
+        if (old == except) return
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        runCatching { container.contentResolver.releasePersistableUriPermission(Uri.parse(old), flags) }
+    }
 
     fun add(url: String, name: String) {
         viewModelScope.launch { engine.enqueue(url, name) }

@@ -4,9 +4,12 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.text.format.Formatter
 import android.webkit.MimeTypeMap
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,11 +25,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -50,6 +55,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.s0ph13.drm.data.DownloadItem
 import com.s0ph13.drm.data.Status
+import com.s0ph13.drm.data.describeFolder
 import com.s0ph13.drm.download.etaSeconds
 import com.s0ph13.drm.download.formatDuration
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -64,13 +70,24 @@ fun DownloadsScreen(
 ) {
     val items by vm.downloads.collectAsStateWithLifecycle()
     val speeds by vm.speeds.collectAsStateWithLifecycle()
+    val folder by vm.downloadFolder.collectAsStateWithLifecycle()
     var showAdd by remember { mutableStateOf(false) }
+    var showLocation by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     LaunchedEffect(prefillUrl) { if (prefillUrl != null) showAdd = true }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Downloads") }) },
+        topBar = {
+            TopAppBar(
+                title = { Text("Downloads") },
+                actions = {
+                    IconButton(onClick = { showLocation = true }) {
+                        Icon(Icons.Default.Settings, contentDescription = "Download location")
+                    }
+                }
+            )
+        },
         floatingActionButton = {
             FloatingActionButton(onClick = { showAdd = true }) {
                 Icon(Icons.Default.Add, contentDescription = "Add download")
@@ -101,6 +118,15 @@ fun DownloadsScreen(
         }
     }
 
+    if (showLocation) {
+        LocationDialog(
+            folder = folder,
+            onChoose = { vm.setDownloadFolder(it); showLocation = false },
+            onReset = { vm.resetDownloadFolder(); showLocation = false },
+            onDismiss = { showLocation = false }
+        )
+    }
+
     if (showAdd) {
         AddDialog(
             initialUrl = prefillUrl ?: "",
@@ -112,6 +138,47 @@ fun DownloadsScreen(
             }
         )
     }
+}
+
+@Composable
+private fun LocationDialog(
+    folder: String?,
+    onChoose: (Uri) -> Unit,
+    onReset: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) onChoose(uri)
+    }
+    val current = folder?.let { describeFolder(it) }
+        ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) "Downloads (default)"
+        else "App storage (default)"
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Download location") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(current, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "Finished downloads are saved here. Downloads in progress are kept in " +
+                        "app storage so they can resume, and move when they finish.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { picker.launch(null) }) { Text("Choose folder") }
+        },
+        dismissButton = {
+            Row {
+                if (folder != null) {
+                    TextButton(onClick = onReset) { Text("Use default") }
+                }
+                TextButton(onClick = onDismiss) { Text("Close") }
+            }
+        }
+    )
 }
 
 @Composable
