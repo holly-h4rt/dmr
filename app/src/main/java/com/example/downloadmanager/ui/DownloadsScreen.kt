@@ -1,0 +1,228 @@
+package com.example.downloadmanager.ui
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.text.format.Formatter
+import android.webkit.MimeTypeMap
+import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.downloadmanager.data.DownloadItem
+import com.example.downloadmanager.data.Status
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import java.io.File
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DownloadsScreen(
+    vm: MainViewModel,
+    prefillUrl: String?,
+    onPrefillConsumed: () -> Unit
+) {
+    val items by vm.downloads.collectAsStateWithLifecycle()
+    var showAdd by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+
+    LaunchedEffect(prefillUrl) { if (prefillUrl != null) showAdd = true }
+
+    Scaffold(
+        topBar = { TopAppBar(title = { Text("Downloads") }) },
+        floatingActionButton = {
+            FloatingActionButton(onClick = { showAdd = true }) {
+                Icon(Icons.Default.Add, contentDescription = "Add download")
+            }
+        }
+    ) { padding ->
+        if (items.isEmpty()) {
+            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                Text("No downloads yet. Tap + or share a link to this app.")
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.padding(padding),
+                contentPadding = PaddingValues(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(items, key = { it.id }) { item ->
+                    DownloadRow(
+                        item = item,
+                        onPause = { vm.pause(item.id) },
+                        onResume = { vm.resume(item.id) },
+                        onRemove = { vm.remove(item.id) },
+                        onOpen = { openFile(context, item) }
+                    )
+                }
+            }
+        }
+    }
+
+    if (showAdd) {
+        AddDialog(
+            initialUrl = prefillUrl ?: "",
+            onDismiss = { showAdd = false; onPrefillConsumed() },
+            onConfirm = { url, name ->
+                vm.add(url, name)
+                showAdd = false
+                onPrefillConsumed()
+            }
+        )
+    }
+}
+
+@Composable
+private fun DownloadRow(
+    item: DownloadItem,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onRemove: () -> Unit,
+    onOpen: () -> Unit
+) {
+    val context = LocalContext.current
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                item.fileName,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(8.dp))
+
+            if (item.status != Status.COMPLETED) {
+                if (item.totalBytes > 0) {
+                    LinearProgressIndicator(
+                        progress = { (item.downloadedBytes.toFloat() / item.totalBytes).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else if (item.status == Status.DOWNLOADING) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                Spacer(Modifier.height(4.dp))
+            }
+
+            val done = Formatter.formatShortFileSize(context, item.downloadedBytes)
+            val total = if (item.totalBytes > 0) Formatter.formatShortFileSize(context, item.totalBytes) else "?"
+            val label = when (item.status) {
+                Status.QUEUED -> "Queued"
+                Status.DOWNLOADING -> "Downloading"
+                Status.PAUSED -> "Paused"
+                Status.COMPLETED -> "Completed"
+                Status.FAILED -> "Failed: ${item.error ?: "unknown error"}"
+            }
+            Text(
+                if (item.status == Status.COMPLETED) "$label • $total" else "$label • $done / $total",
+                style = MaterialTheme.typography.bodySmall
+            )
+
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                when (item.status) {
+                    Status.QUEUED, Status.DOWNLOADING -> TextButton(onClick = onPause) { Text("Pause") }
+                    Status.PAUSED -> TextButton(onClick = onResume) { Text("Resume") }
+                    Status.FAILED -> TextButton(onClick = onResume) { Text("Retry") }
+                    Status.COMPLETED -> TextButton(onClick = onOpen) { Text("Open") }
+                }
+                TextButton(onClick = onRemove) {
+                    Text(if (item.status == Status.COMPLETED) "Delete" else "Cancel")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddDialog(
+    initialUrl: String,
+    onDismiss: () -> Unit,
+    onConfirm: (url: String, name: String) -> Unit
+) {
+    var url by remember { mutableStateOf(initialUrl) }
+    var name by remember { mutableStateOf("") }
+    val valid = url.trim().toHttpUrlOrNull() != null
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("New download") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    label = { Text("URL") },
+                    singleLine = true,
+                    isError = url.isNotBlank() && !valid,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
+                )
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("File name (optional)") },
+                    singleLine = true
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(url.trim(), name.trim()) }, enabled = valid) {
+                Text("Download")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+private fun openFile(context: Context, item: DownloadItem) {
+    val file = File(item.filePath)
+    if (!file.exists()) {
+        Toast.makeText(context, "File no longer exists", Toast.LENGTH_SHORT).show()
+        return
+    }
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "*/*"
+    val intent = Intent(Intent.ACTION_VIEW)
+        .setDataAndType(uri, mime)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    try {
+        context.startActivity(intent)
+    } catch (e: ActivityNotFoundException) {
+        Toast.makeText(context, "No app can open this file", Toast.LENGTH_SHORT).show()
+    }
+}

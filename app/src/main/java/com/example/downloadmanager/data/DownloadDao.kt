@@ -1,0 +1,40 @@
+package com.example.downloadmanager.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface DownloadDao {
+    @Query("SELECT * FROM downloads ORDER BY createdAt DESC")
+    fun observeAll(): Flow<List<DownloadItem>>
+
+    @Query("SELECT * FROM downloads WHERE status IN ('QUEUED','DOWNLOADING')")
+    fun observeActive(): Flow<List<DownloadItem>>
+
+    @Query("SELECT * FROM downloads WHERE id = :id")
+    suspend fun get(id: Long): DownloadItem?
+
+    @Insert
+    suspend fun insert(item: DownloadItem): Long
+
+    @Query("UPDATE downloads SET downloadedBytes = :downloaded, totalBytes = :total WHERE id = :id")
+    suspend fun updateProgress(id: Long, downloaded: Long, total: Long)
+
+    @Query("UPDATE downloads SET status = :status, error = :error WHERE id = :id")
+    suspend fun updateStatus(id: Long, status: Status, error: String?)
+
+    @Query("UPDATE downloads SET status = 'COMPLETED', downloadedBytes = :bytes, totalBytes = :bytes, error = NULL WHERE id = :id")
+    suspend fun complete(id: Long, bytes: Long)
+
+    @Query("UPDATE downloads SET status = 'PAUSED' WHERE id = :id AND status IN ('QUEUED','DOWNLOADING')")
+    suspend fun pause(id: Long)
+
+    /** Called on app start: anything left "running" belongs to a dead process. */
+    @Query("UPDATE downloads SET status = 'PAUSED' WHERE status IN ('QUEUED','DOWNLOADING')")
+    suspend fun pauseInterrupted()
+
+    @Query("DELETE FROM downloads WHERE id = :id")
+    suspend fun delete(id: Long)
+}
