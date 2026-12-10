@@ -13,6 +13,7 @@ A small, modern download manager for Android.
 - Warns and asks for confirmation before downloading over plain HTTP
 - Uses the server's file name from `Content-Disposition` when you don't type one (including RFC 5987 `filename*`), otherwise infers the extension from `Content-Type`; a name you type is kept
 - Choose the download folder (gear icon): any folder via the system picker, or the default
+- Light, dark (follows the system), or AMOLED (pure black) theme, selected from the gear dialog
 - Finished files are published to the chosen folder (Storage Access Framework) or, on Android 10+, to the public Downloads collection via MediaStore; files left in app storage open through `FileProvider`
 
 ## Stack
@@ -47,6 +48,7 @@ app/src/main/java/com/s0ph13/drm/
   download/ContentType.kt       Extension inference from `Content-Type`
   download/SpeedTracker.kt      Smoothed speed, ETA and duration formatting
   ui/                           Compose screen, ViewModel, MainActivity
+  ui/Theme.kt                   Light, dark and AMOLED color schemes
 app/src/test/java/com/s0ph13/drm/download/
   ContentDispositionTest.kt     Unit tests for header parsing
   ContentTypeTest.kt            Unit tests for content-type parsing
