@@ -37,5 +37,5 @@ app/src/main/java/com/example/downloadmanager/
 
 ## Notes / roadmap
 - Finished files are saved to the public Downloads folder via MediaStore (Android 10+, no permission needed). In-progress/partial files live in the app-specific folder so resume keeps working. On Android 8–9 files stay in the app-specific folder (removed on uninstall).
-- Resume doesn't validate ETag/Last-Modified yet.
+- Resume validates ETag/Last-Modified (`If-Range`); if the file changed on the server, the download restarts from zero.
 - Ideas: auto-retry on reconnect, Wi-Fi-only option, speed/ETA, segmented (multi-connection) downloads, Content-Disposition filenames.

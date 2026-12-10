@@ -26,6 +26,7 @@ import kotlinx.coroutines.sync.withPermit
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -108,60 +109,93 @@ class DownloadEngine(
         val file = File(item.filePath)
         dao.updateStatus(id, Status.DOWNLOADING, null)
         try {
-            var offset = if (file.exists()) file.length() else 0L
-            val request = Request.Builder()
-                .url(item.url)
-                .apply { if (offset > 0) header("Range", "bytes=$offset-") }
-                .build()
-
-            client.newCall(request).execute().use { response ->
-                if (response.code == 416) {
-                    val total = response.header("Content-Range")
-                        ?.substringAfter('/')?.toLongOrNull()
-                    if (total != null && total == offset) {
-                        finish(id, file, offset, item.fileName)
-                        return
-                    }
-                    file.delete()
-                    file.createNewFile()
-                    throw IOException("Partial file no longer matches the server; restarting. Tap Retry.")
-                }
-                if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-
-                val append = response.code == 206
-                if (!append) offset = 0 // server ignored Range: start over
-                val body = response.body ?: throw IOException("Empty response")
-                val length = body.contentLength()
-                val total = if (length >= 0) length + offset else -1L
-                var done = offset
-                dao.updateProgress(id, done, total)
-
-                FileOutputStream(file, append).use { out ->
-                    body.byteStream().use { input ->
-                        val buffer = ByteArray(BUFFER_SIZE)
-                        var lastReport = 0L
-                        while (true) {
-                            currentCoroutineContext().ensureActive()
-                            val read = input.read(buffer)
-                            if (read == -1) break
-                            out.write(buffer, 0, read)
-                            done += read
-                            val now = SystemClock.elapsedRealtime()
-                            if (now - lastReport >= PROGRESS_INTERVAL_MS) {
-                                dao.updateProgress(id, done, total)
-                                lastReport = now
-                            }
-                        }
-                    }
-                }
-                if (total > 0 && done != total) throw IOException("Incomplete download")
-                finish(id, file, done, item.fileName)
+            if (!transfer(id, item, file, resume = true)) {
+                // Server's copy changed since the partial was written: start over from byte 0.
+                file.delete()
+                file.createNewFile()
+                transfer(id, item.copy(etag = null, lastModified = null), file, resume = false)
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             dao.updateStatus(id, Status.FAILED, e.message ?: e.javaClass.simpleName)
         }
+    }
+
+    /** Returns false if the partial file no longer matches the server's copy and must be restarted. */
+    private suspend fun transfer(id: Long, item: DownloadItem, file: File, resume: Boolean): Boolean {
+        var offset = if (resume && file.exists()) file.length() else 0L
+        val request = Request.Builder()
+            .url(item.url)
+            .apply {
+                if (offset > 0) {
+                    header("Range", "bytes=$offset-")
+                    ifRangeValidator(item)?.let { header("If-Range", it) }
+                }
+            }
+            .build()
+
+        client.newCall(request).execute().use { response ->
+            if (response.code == 416) {
+                val total = response.header("Content-Range")
+                    ?.substringAfter('/')?.toLongOrNull()
+                if (total != null && total == offset) {
+                    finish(id, file, offset, item.fileName)
+                    return true
+                }
+                file.delete()
+                file.createNewFile()
+                throw IOException("Partial file no longer matches the server; restarting. Tap Retry.")
+            }
+            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+
+            val append = response.code == 206
+            if (append && !validatorsMatch(item, response)) return false
+            if (!append) {
+                offset = 0 // fresh body (new download, Range ignored, or If-Range failed)
+                dao.updateValidators(id, response.header("ETag"), response.header("Last-Modified"))
+            }
+
+            val body = response.body ?: throw IOException("Empty response")
+            val length = body.contentLength()
+            val total = if (length >= 0) length + offset else -1L
+            var done = offset
+            dao.updateProgress(id, done, total)
+
+            FileOutputStream(file, append).use { out ->
+                body.byteStream().use { input ->
+                    val buffer = ByteArray(BUFFER_SIZE)
+                    var lastReport = 0L
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val read = input.read(buffer)
+                        if (read == -1) break
+                        out.write(buffer, 0, read)
+                        done += read
+                        val now = SystemClock.elapsedRealtime()
+                        if (now - lastReport >= PROGRESS_INTERVAL_MS) {
+                            dao.updateProgress(id, done, total)
+                            lastReport = now
+                        }
+                    }
+                }
+            }
+            if (total > 0 && done != total) throw IOException("Incomplete download")
+            finish(id, file, done, item.fileName)
+        }
+        return true
+    }
+
+    /** If-Range only accepts a strong ETag or a Last-Modified date, never a weak (W/) ETag. */
+    private fun ifRangeValidator(item: DownloadItem): String? =
+        item.etag?.takeUnless { it.startsWith("W/") } ?: item.lastModified
+
+    private fun validatorsMatch(item: DownloadItem, response: Response): Boolean {
+        val etag = response.header("ETag")
+        if (item.etag != null && etag != null) return item.etag == etag
+        val lastModified = response.header("Last-Modified")
+        if (item.lastModified != null && lastModified != null) return item.lastModified == lastModified
+        return true // nothing to compare, e.g. rows created before this change
     }
 
     /**

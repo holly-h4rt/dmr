@@ -17,5 +17,8 @@ data class DownloadItem(
     val error: String? = null,
     /** content:// Uri in public Downloads once published via MediaStore (API 29+); null otherwise. */
     val publicUri: String? = null,
+    /** Validators from the original response, used to detect a changed file on resume. */
+    val etag: String? = null,
+    val lastModified: String? = null,
     val createdAt: Long = System.currentTimeMillis()
 )
