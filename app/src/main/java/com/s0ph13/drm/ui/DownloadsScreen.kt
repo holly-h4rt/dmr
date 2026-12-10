@@ -258,7 +258,9 @@ private fun AddDialog(
 ) {
     var url by remember { mutableStateOf(initialUrl) }
     var name by remember { mutableStateOf("") }
+    var showHttpWarning by remember { mutableStateOf(false) }
     val valid = url.trim().toHttpUrlOrNull() != null
+    val insecure = url.trim().toHttpUrlOrNull()?.scheme == "http"
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -282,12 +284,43 @@ private fun AddDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(url.trim(), name.trim()) }, enabled = valid) {
+            TextButton(
+                onClick = {
+                    if (insecure) showHttpWarning = true else onConfirm(url.trim(), name.trim())
+                },
+                enabled = valid
+            ) {
                 Text("Download")
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
+
+    if (showHttpWarning) {
+        AlertDialog(
+            onDismissRequest = { showHttpWarning = false },
+            title = { Text("Insecure connection") },
+            text = {
+                Text(
+                    "This URL uses unencrypted HTTP. The download can be intercepted " +
+                        "or modified on the network. Continue anyway?"
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showHttpWarning = false
+                        onConfirm(url.trim(), name.trim())
+                    }
+                ) {
+                    Text("Continue")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showHttpWarning = false }) { Text("Cancel") }
+            }
+        )
+    }
 }
 
 private fun openFile(context: Context, item: DownloadItem) {
