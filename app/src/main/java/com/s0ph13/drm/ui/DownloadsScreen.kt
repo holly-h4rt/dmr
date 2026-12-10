@@ -29,7 +29,9 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -53,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.s0ph13.drm.data.AppTheme
 import com.s0ph13.drm.data.DownloadItem
 import com.s0ph13.drm.data.Status
 import com.s0ph13.drm.data.describeFolder
@@ -71,8 +74,9 @@ fun DownloadsScreen(
     val items by vm.downloads.collectAsStateWithLifecycle()
     val speeds by vm.speeds.collectAsStateWithLifecycle()
     val folder by vm.downloadFolder.collectAsStateWithLifecycle()
+    val theme by vm.theme.collectAsStateWithLifecycle()
     var showAdd by remember { mutableStateOf(false) }
-    var showLocation by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     LaunchedEffect(prefillUrl) { if (prefillUrl != null) showAdd = true }
@@ -82,8 +86,8 @@ fun DownloadsScreen(
             TopAppBar(
                 title = { Text("Downloads") },
                 actions = {
-                    IconButton(onClick = { showLocation = true }) {
-                        Icon(Icons.Default.Settings, contentDescription = "Download location")
+                    IconButton(onClick = { showSettings = true }) {
+                        Icon(Icons.Default.Settings, contentDescription = "Settings")
                     }
                 }
             )
@@ -118,12 +122,14 @@ fun DownloadsScreen(
         }
     }
 
-    if (showLocation) {
-        LocationDialog(
+    if (showSettings) {
+        SettingsDialog(
+            theme = theme,
             folder = folder,
-            onChoose = { vm.setDownloadFolder(it); showLocation = false },
-            onReset = { vm.resetDownloadFolder(); showLocation = false },
-            onDismiss = { showLocation = false }
+            onThemeChange = vm::setTheme,
+            onChoose = { vm.setDownloadFolder(it); showSettings = false },
+            onReset = { vm.resetDownloadFolder(); showSettings = false },
+            onDismiss = { showSettings = false }
         )
     }
 
@@ -140,9 +146,12 @@ fun DownloadsScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun LocationDialog(
+private fun SettingsDialog(
+    theme: AppTheme,
     folder: String?,
+    onThemeChange: (AppTheme) -> Unit,
     onChoose: (Uri) -> Unit,
     onReset: () -> Unit,
     onDismiss: () -> Unit
@@ -156,29 +165,45 @@ private fun LocationDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Download location") },
+        title = { Text("Settings") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Theme", style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppTheme.entries.forEach { option ->
+                        FilterChip(
+                            selected = option == theme,
+                            onClick = { onThemeChange(option) },
+                            label = { Text(option.label()) }
+                        )
+                    }
+                }
+                HorizontalDivider()
+                Text("Download location", style = MaterialTheme.typography.titleSmall)
                 Text(current, style = MaterialTheme.typography.bodyLarge)
                 Text(
                     "Finished downloads are saved here. Downloads in progress are kept in " +
                         "app storage so they can resume, and move when they finish.",
                     style = MaterialTheme.typography.bodySmall
                 )
+                if (folder != null) {
+                    TextButton(onClick = onReset) { Text("Use default") }
+                }
             }
         },
         confirmButton = {
             TextButton(onClick = { picker.launch(null) }) { Text("Choose folder") }
         },
         dismissButton = {
-            Row {
-                if (folder != null) {
-                    TextButton(onClick = onReset) { Text("Use default") }
-                }
-                TextButton(onClick = onDismiss) { Text("Close") }
-            }
+            TextButton(onClick = onDismiss) { Text("Close") }
         }
     )
+}
+
+private fun AppTheme.label(): String = when (this) {
+    AppTheme.SYSTEM -> "System"
+    AppTheme.LIGHT -> "Light"
+    AppTheme.AMOLED -> "AMOLED"
 }
 
 @Composable
@@ -220,7 +245,10 @@ private fun DownloadRow(
                 Status.DOWNLOADING -> "Downloading"
                 Status.PAUSED -> "Paused"
                 Status.COMPLETED -> "Completed"
-                Status.FAILED -> "Failed: ${item.error ?: "unknown error"}"
+                Status.FAILED -> buildString {
+                    append("Failed: ${item.error ?: "unknown error"}")
+                    if (item.retryOnReconnect) append(" • retries when back online")
+                }
             }
             val rate = if (item.status == Status.DOWNLOADING && speedBps != null && speedBps > 0) {
                 val eta = if (item.totalBytes > 0)
