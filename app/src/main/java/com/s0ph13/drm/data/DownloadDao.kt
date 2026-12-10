@@ -25,6 +25,9 @@ interface DownloadDao {
     @Query("UPDATE downloads SET etag = :etag, lastModified = :lastModified WHERE id = :id")
     suspend fun updateValidators(id: Long, etag: String?, lastModified: String?)
 
+    @Query("UPDATE downloads SET fileName = :name, filePath = :path WHERE id = :id")
+    suspend fun updateFileName(id: Long, name: String, path: String)
+
     @Query("UPDATE downloads SET status = :status, error = :error WHERE id = :id")
     suspend fun updateStatus(id: Long, status: Status, error: String?)
 

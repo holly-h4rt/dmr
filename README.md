@@ -10,6 +10,7 @@ A small, modern download manager for Android.
 - Foreground service with aggregate progress notification
 - Share a link from any app into the manager
 - Open finished files via `FileProvider`
+- Uses the server's file name from `Content-Disposition` when you don't type one
 - Choose the download folder (gear icon): any folder via the system picker, or the default Downloads
 
 ## Stack
@@ -38,4 +39,4 @@ app/src/main/java/com/s0ph13/drm/
 ```
 
 ## roadmap
-- Ideas: auto-retry on reconnect, Wi-Fi-only option, segmented (multi-connection) downloads, Content-Disposition filenames.
+- Ideas: auto-retry on reconnect, Wi-Fi-only option, segmented (multi-connection) downloads.

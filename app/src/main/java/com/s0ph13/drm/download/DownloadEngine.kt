@@ -53,6 +53,7 @@ class DownloadEngine(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val jobs = ConcurrentHashMap<Long, Job>()
     private val limiter = Semaphore(MAX_PARALLEL)
+    private val nameLock = Any()
 
     private val _speeds = MutableStateFlow<Map<Long, Long>>(emptyMap())
 
@@ -70,13 +71,20 @@ class DownloadEngine(
     }
 
     suspend fun enqueue(url: String, requestedName: String?): Long {
-        val name = sanitize(requestedName?.takeIf { it.isNotBlank() } ?: guessFileName(url))
+        val explicitName = requestedName?.takeIf { it.isNotBlank() }
+        val name = sanitize(explicitName ?: guessFileName(url))
         val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
         dir.mkdirs()
-        val file = uniqueFile(dir, name)
-        file.createNewFile() // reserve the name
+        val file = synchronized(nameLock) {
+            uniqueFile(dir, name).apply { createNewFile() } // reserve the name
+        }
         val id = dao.insert(
-            DownloadItem(url = url, fileName = file.name, filePath = file.absolutePath)
+            DownloadItem(
+                url = url,
+                fileName = file.name,
+                filePath = file.absolutePath,
+                nameLocked = explicitName != null
+            )
         )
         start(id)
         return id
@@ -170,6 +178,8 @@ class DownloadEngine(
                 dao.updateValidators(id, response.header("ETag"), response.header("Last-Modified"))
             }
 
+            val (target, displayName) = applyContentDisposition(id, item, file, response)
+
             val body = response.body ?: throw IOException("Empty response")
             val length = body.contentLength()
             val total = if (length >= 0) length + offset else -1L
@@ -178,7 +188,7 @@ class DownloadEngine(
 
             val startedAt = SystemClock.elapsedRealtime()
             val tracker = SpeedTracker(startedAt, done)
-            FileOutputStream(file, append).use { out ->
+            FileOutputStream(target, append).use { out ->
                 body.byteStream().use { input ->
                     val buffer = ByteArray(BUFFER_SIZE)
                     var lastReport = startedAt
@@ -199,9 +209,33 @@ class DownloadEngine(
                 }
             }
             if (total > 0 && done != total) throw IOException("Incomplete download")
-            finish(id, file, done, item.fileName)
+            finish(id, target, done, displayName)
         }
         return true
+    }
+
+    /**
+     * Renames the partial file to the name advertised by the server, unless the user
+     * supplied a name. Returns the file to write to and the name to show/publish.
+     */
+    private suspend fun applyContentDisposition(
+        id: Long,
+        item: DownloadItem,
+        file: File,
+        response: Response
+    ): Pair<File, String> {
+        if (item.nameLocked) return file to item.fileName
+        val serverName = ContentDisposition.fileName(response.header("Content-Disposition"))
+            ?: return file to item.fileName
+        val name = sanitize(serverName)
+        if (name == item.fileName) return file to item.fileName
+        val dir = file.parentFile ?: return file to item.fileName
+        val target = synchronized(nameLock) {
+            val candidate = uniqueFile(dir, name, except = file)
+            candidate.takeIf { file.renameTo(it) }
+        } ?: return file to item.fileName
+        dao.updateFileName(id, target.name, target.absolutePath)
+        return target to target.name
     }
 
     /** If-Range only accepts a strong ETag or a Last-Modified date, never a weak (W/) ETag. */
@@ -324,16 +358,23 @@ class DownloadEngine(
         return last ?: "download_${System.currentTimeMillis()}"
     }
 
-    private fun sanitize(name: String): String =
-        name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().ifEmpty { "download" }
+    private fun sanitize(name: String): String {
+        val base = name.substringAfterLast('/').substringAfterLast('\\')
+        val cleaned = base
+            .replace(Regex("[\\u0000-\\u001F\\u007F]"), "")
+            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            .trim()
+        return cleaned.takeUnless { it.isEmpty() || it == "." || it == ".." } ?: "download"
+    }
 
-    private fun uniqueFile(dir: File, name: String): File {
+    private fun uniqueFile(dir: File, name: String, except: File? = null): File {
+        fun free(file: File) = !file.exists() || file.absolutePath == except?.absolutePath
         var candidate = File(dir, name)
-        if (!candidate.exists()) return candidate
+        if (free(candidate)) return candidate
         val base = candidate.nameWithoutExtension
         val ext = candidate.extension.let { if (it.isEmpty()) "" else ".$it" }
         var i = 1
-        while (candidate.exists()) {
+        while (!free(candidate)) {
             candidate = File(dir, "$base ($i)$ext")
             i++
         }
