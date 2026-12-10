@@ -35,11 +35,11 @@ jobs:
         run: gradle assembleDebug --no-daemon
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk "dmr-${TAG}.apk"
+        run: cp app/build/outputs/apk/debug/app-debug.apk "drm-${TAG}.apk"
 
       - name: Create release and upload APK
         run: |
-          gh release create "$TAG" "dmr-${TAG}.apk" \
+          gh release create "$TAG" "drm-${TAG}.apk" \
             --title "$TAG" \
             --generate-notes \
             --target "$GITHUB_SHA"

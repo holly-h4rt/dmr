@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "android-download-manager"
+rootProject.name = "drm"
 include(":app")
