@@ -37,7 +37,5 @@ app/src/main/java/com/s0ph13/drm/
   ui/                     Compose screen, ViewModel, MainActivity
 ```
 
-## Notes / roadmap
-- Finished files go to the folder chosen in settings (Storage Access Framework, persisted grant, works on Android 8+). With no folder chosen they are saved to the public Downloads folder via MediaStore (Android 10+, no permission needed). If the chosen folder becomes unavailable (grant revoked, folder removed), the file falls back to the default. In-progress/partial files live in the app-specific folder so resume keeps working. On Android 8–9 files stay in the app-specific folder (removed on uninstall).
-- Resume validates ETag/Last-Modified (`If-Range`); if the file changed on the server, the download restarts from zero.
+## roadmap
 - Ideas: auto-retry on reconnect, Wi-Fi-only option, segmented (multi-connection) downloads, Content-Disposition filenames.
