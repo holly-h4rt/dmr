@@ -20,6 +20,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -44,6 +48,11 @@ class DownloadEngine(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val jobs = ConcurrentHashMap<Long, Job>()
     private val limiter = Semaphore(MAX_PARALLEL)
+
+    private val _speeds = MutableStateFlow<Map<Long, Long>>(emptyMap())
+
+    /** Live smoothed speed in bytes/second per running download id. Not persisted. */
+    val speeds: StateFlow<Map<Long, Long>> = _speeds.asStateFlow()
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -119,6 +128,8 @@ class DownloadEngine(
             throw e
         } catch (e: Exception) {
             dao.updateStatus(id, Status.FAILED, e.message ?: e.javaClass.simpleName)
+        } finally {
+            _speeds.update { it - id }
         }
     }
 
@@ -162,10 +173,12 @@ class DownloadEngine(
             var done = offset
             dao.updateProgress(id, done, total)
 
+            val startedAt = SystemClock.elapsedRealtime()
+            val tracker = SpeedTracker(startedAt, done)
             FileOutputStream(file, append).use { out ->
                 body.byteStream().use { input ->
                     val buffer = ByteArray(BUFFER_SIZE)
-                    var lastReport = 0L
+                    var lastReport = startedAt
                     while (true) {
                         currentCoroutineContext().ensureActive()
                         val read = input.read(buffer)
@@ -174,6 +187,8 @@ class DownloadEngine(
                         done += read
                         val now = SystemClock.elapsedRealtime()
                         if (now - lastReport >= PROGRESS_INTERVAL_MS) {
+                            val bps = tracker.sample(now, done)
+                            _speeds.update { it + (id to bps) }
                             dao.updateProgress(id, done, total)
                             lastReport = now
                         }

@@ -17,6 +17,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val downloads: StateFlow<List<DownloadItem>> = container.db.dao().observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** Live bytes/second per running download id. */
+    val speeds: StateFlow<Map<Long, Long>> get() = engine.speeds
+
     fun add(url: String, name: String) {
         viewModelScope.launch { engine.enqueue(url, name) }
     }

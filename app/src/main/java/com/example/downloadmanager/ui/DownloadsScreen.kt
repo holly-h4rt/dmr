@@ -50,6 +50,8 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.downloadmanager.data.DownloadItem
 import com.example.downloadmanager.data.Status
+import com.example.downloadmanager.download.etaSeconds
+import com.example.downloadmanager.download.formatDuration
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.File
 
@@ -61,6 +63,7 @@ fun DownloadsScreen(
     onPrefillConsumed: () -> Unit
 ) {
     val items by vm.downloads.collectAsStateWithLifecycle()
+    val speeds by vm.speeds.collectAsStateWithLifecycle()
     var showAdd by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
@@ -87,6 +90,7 @@ fun DownloadsScreen(
                 items(items, key = { it.id }) { item ->
                     DownloadRow(
                         item = item,
+                        speedBps = speeds[item.id],
                         onPause = { vm.pause(item.id) },
                         onResume = { vm.resume(item.id) },
                         onRemove = { vm.remove(item.id) },
@@ -113,6 +117,7 @@ fun DownloadsScreen(
 @Composable
 private fun DownloadRow(
     item: DownloadItem,
+    speedBps: Long?,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onRemove: () -> Unit,
@@ -150,8 +155,16 @@ private fun DownloadRow(
                 Status.COMPLETED -> "Completed"
                 Status.FAILED -> "Failed: ${item.error ?: "unknown error"}"
             }
+            val rate = if (item.status == Status.DOWNLOADING && speedBps != null && speedBps > 0) {
+                val eta = if (item.totalBytes > 0)
+                    etaSeconds(item.totalBytes - item.downloadedBytes, speedBps) else null
+                buildString {
+                    append(" • ${Formatter.formatShortFileSize(context, speedBps)}/s")
+                    if (eta != null) append(" • ${formatDuration(eta)} left")
+                }
+            } else ""
             Text(
-                if (item.status == Status.COMPLETED) "$label • $total" else "$label • $done / $total",
+                if (item.status == Status.COMPLETED) "$label • $total" else "$label • $done / $total$rate",
                 style = MaterialTheme.typography.bodySmall
             )
 

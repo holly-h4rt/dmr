@@ -6,6 +6,7 @@ A small, modern download manager for Android.
 - Resumable downloads (HTTP `Range`), survives app restarts
 - Up to 3 parallel downloads, the rest queue
 - Pause / resume / retry / cancel / delete
+- Live speed and ETA per download and in the notification (smoothed)
 - Foreground service with aggregate progress notification
 - Share a link from any app into the manager
 - Open finished files via `FileProvider`
@@ -38,4 +39,4 @@ app/src/main/java/com/example/downloadmanager/
 ## Notes / roadmap
 - Finished files are saved to the public Downloads folder via MediaStore (Android 10+, no permission needed). In-progress/partial files live in the app-specific folder so resume keeps working. On Android 8–9 files stay in the app-specific folder (removed on uninstall).
 - Resume validates ETag/Last-Modified (`If-Range`); if the file changed on the server, the download restarts from zero.
-- Ideas: auto-retry on reconnect, Wi-Fi-only option, speed/ETA, segmented (multi-connection) downloads, Content-Disposition filenames.
+- Ideas: auto-retry on reconnect, Wi-Fi-only option, segmented (multi-connection) downloads, Content-Disposition filenames.
