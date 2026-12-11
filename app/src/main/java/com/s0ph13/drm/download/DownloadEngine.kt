@@ -40,6 +40,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStream
+import java.net.ProtocolException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
@@ -67,6 +68,7 @@ class DownloadEngine(
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .followRedirects(true)
+        .addNetworkInterceptor(CleartextRedirectInterceptor())
         .build()
 
     fun recoverInterrupted() {
@@ -92,7 +94,7 @@ class DownloadEngine(
 
     suspend fun enqueue(url: String, requestedName: String?): Long {
         val explicitName = requestedName?.takeIf { it.isNotBlank() }
-        val name = sanitize(explicitName ?: guessFileName(url))
+        val name = FileNameSanitizer.sanitize(explicitName ?: guessFileName(url))
         val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
         dir.mkdirs()
         val file = synchronized(nameLock) {
@@ -160,6 +162,8 @@ class DownloadEngine(
             throw e
         } catch (e: PermanentDownloadException) {
             dao.fail(id, e.message ?: e.javaClass.simpleName, retryOnReconnect = false)
+        } catch (e: ProtocolException) {
+            dao.fail(id, e.message ?: e.javaClass.simpleName, retryOnReconnect = false)
         } catch (e: IOException) {
             // Network problems are worth retrying once connectivity returns.
             dao.fail(id, e.message ?: e.javaClass.simpleName, retryOnReconnect = true)
@@ -173,8 +177,14 @@ class DownloadEngine(
     /** Returns false if the partial file no longer matches the server's copy and must be restarted. */
     private suspend fun transfer(id: Long, item: DownloadItem, file: File, resume: Boolean): Boolean {
         var offset = if (resume && file.exists()) file.length() else 0L
+        val initialUrl = item.url.toHttpUrlOrNull()
+            ?: throw PermanentDownloadException("Invalid URL")
         val request = Request.Builder()
-            .url(item.url)
+            .url(initialUrl)
+            .tag(
+                CleartextRedirectInterceptor.Origin::class.java,
+                CleartextRedirectInterceptor.Origin(initialUrl.scheme)
+            )
             .apply {
                 if (offset > 0) {
                     header("Range", "bytes=$offset-")
@@ -253,12 +263,12 @@ class DownloadEngine(
     ): Pair<File, String> {
         if (item.nameLocked) return file to item.fileName
         val serverName = ContentDisposition.fileName(response.header("Content-Disposition"))
-        if (serverName != null) return rename(id, item, file, sanitize(serverName))
+        if (serverName != null) return rename(id, item, file, FileNameSanitizer.sanitize(serverName))
         if (file.extension.isNotEmpty()) return file to item.fileName
         val extension = ContentType.extension(response.header("Content-Type")) {
             MimeTypeMap.getSingleton().getExtensionFromMimeType(it)
         } ?: return file to item.fileName
-        return rename(id, item, file, sanitize("${item.fileName}.$extension"))
+        return rename(id, item, file, FileNameSanitizer.sanitize("${item.fileName}.$extension"))
     }
 
     private suspend fun rename(
@@ -395,15 +405,6 @@ class DownloadEngine(
     private fun guessFileName(url: String): String {
         val last = url.toHttpUrlOrNull()?.pathSegments?.lastOrNull { it.isNotBlank() }
         return last ?: "download_${System.currentTimeMillis()}"
-    }
-
-    private fun sanitize(name: String): String {
-        val base = name.substringAfterLast('/').substringAfterLast('\\')
-        val cleaned = base
-            .replace(Regex("[\\u0000-\\u001F\\u007F]"), "")
-            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
-            .trim()
-        return cleaned.takeUnless { it.isEmpty() || it == "." || it == ".." } ?: "download"
     }
 
     private fun uniqueFile(dir: File, name: String, except: File? = null): File {
