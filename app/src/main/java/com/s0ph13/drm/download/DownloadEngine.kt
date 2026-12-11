@@ -94,7 +94,7 @@ class DownloadEngine(
 
     suspend fun enqueue(url: String, requestedName: String?): Long {
         val explicitName = requestedName?.takeIf { it.isNotBlank() }
-        val name = sanitize(explicitName ?: guessFileName(url))
+        val name = FileNameSanitizer.sanitize(explicitName ?: guessFileName(url))
         val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
         dir.mkdirs()
         val file = synchronized(nameLock) {
@@ -263,12 +263,12 @@ class DownloadEngine(
     ): Pair<File, String> {
         if (item.nameLocked) return file to item.fileName
         val serverName = ContentDisposition.fileName(response.header("Content-Disposition"))
-        if (serverName != null) return rename(id, item, file, sanitize(serverName))
+        if (serverName != null) return rename(id, item, file, FileNameSanitizer.sanitize(serverName))
         if (file.extension.isNotEmpty()) return file to item.fileName
         val extension = ContentType.extension(response.header("Content-Type")) {
             MimeTypeMap.getSingleton().getExtensionFromMimeType(it)
         } ?: return file to item.fileName
-        return rename(id, item, file, sanitize("${item.fileName}.$extension"))
+        return rename(id, item, file, FileNameSanitizer.sanitize("${item.fileName}.$extension"))
     }
 
     private suspend fun rename(
@@ -405,15 +405,6 @@ class DownloadEngine(
     private fun guessFileName(url: String): String {
         val last = url.toHttpUrlOrNull()?.pathSegments?.lastOrNull { it.isNotBlank() }
         return last ?: "download_${System.currentTimeMillis()}"
-    }
-
-    private fun sanitize(name: String): String {
-        val base = name.substringAfterLast('/').substringAfterLast('\\')
-        val cleaned = base
-            .replace(Regex("[\\u0000-\\u001F\\u007F]"), "")
-            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
-            .trim()
-        return cleaned.takeUnless { it.isEmpty() || it == "." || it == ".." } ?: "download"
     }
 
     private fun uniqueFile(dir: File, name: String, except: File? = null): File {
