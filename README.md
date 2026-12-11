@@ -25,7 +25,7 @@ Requires JDK 17 and the Android SDK (API 35). Min SDK is 26. Easiest: open the f
 Command line (there is no checked-in Gradle wrapper; generate one once):
 
 ```bash
-gradle wrapper --gradle-version 8.9
+gradle wrapper --gradle-version 8.14.9
 ./gradlew assembleDebug
 ```
 
