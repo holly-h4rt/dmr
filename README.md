@@ -35,7 +35,24 @@ Run the unit tests (pure JVM, no device needed):
 ./gradlew test
 ```
 
-CI builds a debug APK on every push and pull request (`.github/workflows/build.yml`). Pushing a `v*` tag — or running that workflow manually — builds an APK and attaches it to a GitHub release (`.github/workflows/release.yml`).
+CI builds a debug APK on every push and pull request (`.github/workflows/build.yml`). Pushing a `v*` tag — or running that workflow manually — builds a signed release APK and attaches it to a GitHub release (`.github/workflows/release.yml`).
+
+Release signing is configured with these repository secrets:
+
+- `RELEASE_KEYSTORE_BASE64` — base64-encoded release keystore
+- `RELEASE_KEYSTORE_PASSWORD`
+- `RELEASE_KEY_ALIAS`
+- `RELEASE_KEY_PASSWORD`
+
+Generate a release keystore once, back it up, and never commit it:
+
+```bash
+keytool -genkeypair -v -keystore release.keystore -alias drm \
+  -keyalg RSA -keysize 4096 -validity 10000
+base64 -w0 release.keystore
+```
+
+For local release builds, put `storeFile`, `storePassword`, `keyAlias`, and `keyPassword` in a `keystore.properties` file at the repository root (also ignored by git).
 
 ## Layout
 ```
