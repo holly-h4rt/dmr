@@ -1738,7 +1738,7 @@ fun BrowserSettingsScreen(
 }
 
 @Composable
-private fun SettingsSectionHeader(title: String) {
+fun SettingsSectionHeader(title: String) {
     Column(Modifier.padding(top = 12.dp, bottom = 4.dp)) {
         Text(title, style = MaterialTheme.typography.titleSmall)
         HorizontalDivider(Modifier.padding(top = 4.dp))
