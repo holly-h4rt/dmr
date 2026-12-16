@@ -134,7 +134,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("Theme", style = MaterialTheme.typography.titleSmall)
+            SettingsSectionHeader("Appearance")
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 AppTheme.entries.forEach { option ->
                     ThemeRow(
@@ -144,7 +144,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                     )
                 }
             }
-            HorizontalDivider()
+            SettingsSectionHeader("Downloads")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Resume on app start", style = MaterialTheme.typography.titleSmall)
@@ -181,6 +181,47 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 Switch(checked = segmentedDownloads, onCheckedChange = vm::setSegmentedDownloads)
             }
             HorizontalDivider()
+            Text("Parallel downloads", style = MaterialTheme.typography.titleSmall)
+            Text("$maxParallel at once", style = MaterialTheme.typography.bodySmall)
+            Slider(
+                value = maxParallel.toFloat(),
+                onValueChange = { vm.setMaxParallelDownloads(it.roundToInt()) },
+                valueRange = PARALLEL_DOWNLOADS_RANGE.first.toFloat()..
+                    PARALLEL_DOWNLOADS_RANGE.last.toFloat(),
+                steps = PARALLEL_DOWNLOADS_RANGE.last - PARALLEL_DOWNLOADS_RANGE.first - 1
+            )
+            HorizontalDivider()
+            Text("Range connections", style = MaterialTheme.typography.titleSmall)
+            Text(
+                if (segmentedDownloads) "$segmentConnections per download"
+                else "Enable multi-connection downloads to change this.",
+                style = MaterialTheme.typography.bodySmall
+            )
+            Slider(
+                value = segmentConnections.toFloat(),
+                onValueChange = { vm.setSegmentConnections(it.roundToInt()) },
+                valueRange = SEGMENT_CONNECTIONS_RANGE.first.toFloat()..
+                    SEGMENT_CONNECTIONS_RANGE.last.toFloat(),
+                steps = SEGMENT_CONNECTIONS_RANGE.last - SEGMENT_CONNECTIONS_RANGE.first - 1,
+                enabled = segmentedDownloads
+            )
+            HorizontalDivider()
+            Text("Speed limit", style = MaterialTheme.typography.titleSmall)
+            OutlinedTextField(
+                value = speedText,
+                onValueChange = { text ->
+                    speedText = text
+                    parseSpeedLimit(text)?.let(vm::setSpeedLimitBps)
+                },
+                label = { Text("KB/s or MB/s") },
+                supportingText = { Text("0 or blank means unlimited.") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { speedFocused = it.isFocused }
+            )
+            SettingsSectionHeader("Network & power")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Wi-Fi only", style = MaterialTheme.typography.titleSmall)
@@ -242,48 +283,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                     steps = MIN_FREE_STORAGE_MB_RANGE.last - MIN_FREE_STORAGE_MB_RANGE.first - 1
                 )
             }
-            HorizontalDivider()
-            Text("Parallel downloads", style = MaterialTheme.typography.titleSmall)
-            Text("$maxParallel at once", style = MaterialTheme.typography.bodySmall)
-            Slider(
-                value = maxParallel.toFloat(),
-                onValueChange = { vm.setMaxParallelDownloads(it.roundToInt()) },
-                valueRange = PARALLEL_DOWNLOADS_RANGE.first.toFloat()..
-                    PARALLEL_DOWNLOADS_RANGE.last.toFloat(),
-                steps = PARALLEL_DOWNLOADS_RANGE.last - PARALLEL_DOWNLOADS_RANGE.first - 1
-            )
-            HorizontalDivider()
-            Text("Range connections", style = MaterialTheme.typography.titleSmall)
-            Text(
-                if (segmentedDownloads) "$segmentConnections per download"
-                else "Enable multi-connection downloads to change this.",
-                style = MaterialTheme.typography.bodySmall
-            )
-            Slider(
-                value = segmentConnections.toFloat(),
-                onValueChange = { vm.setSegmentConnections(it.roundToInt()) },
-                valueRange = SEGMENT_CONNECTIONS_RANGE.first.toFloat()..
-                    SEGMENT_CONNECTIONS_RANGE.last.toFloat(),
-                steps = SEGMENT_CONNECTIONS_RANGE.last - SEGMENT_CONNECTIONS_RANGE.first - 1,
-                enabled = segmentedDownloads
-            )
-            HorizontalDivider()
-            Text("Speed limit", style = MaterialTheme.typography.titleSmall)
-            OutlinedTextField(
-                value = speedText,
-                onValueChange = { text ->
-                    speedText = text
-                    parseSpeedLimit(text)?.let(vm::setSpeedLimitBps)
-                },
-                label = { Text("KB/s or MB/s") },
-                supportingText = { Text("0 or blank means unlimited.") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .onFocusChanged { speedFocused = it.isFocused }
-            )
-            HorizontalDivider()
+            SettingsSectionHeader("Accounts")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Site logins", style = MaterialTheme.typography.titleSmall)
@@ -324,7 +324,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                     }
                 }
             }
-            HorizontalDivider()
+            SettingsSectionHeader("Ad blocking")
             Text("Ad-block filter list", style = MaterialTheme.typography.titleSmall)
             OutlinedTextField(
                 value = filterUrl,
@@ -367,7 +367,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 )
             }
             filterStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-            HorizontalDivider()
+            SettingsSectionHeader("Storage")
             Text("Download location", style = MaterialTheme.typography.titleSmall)
             Text(current, style = MaterialTheme.typography.bodyLarge)
             Text(
