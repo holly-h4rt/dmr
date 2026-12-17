@@ -60,11 +60,11 @@ jobs:
           fi
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/release/app-release.apk "drm-${TAG}.apk"
+        run: cp app/build/outputs/apk/release/app-release.apk "dmr-${TAG}.apk"
 
       - name: Create release and upload APK
         run: |
-          gh release create "$TAG" "drm-${TAG}.apk" \
+          gh release create "$TAG" "dmr-${TAG}.apk" \
             --title "$TAG" \
             --generate-notes \
             --latest \

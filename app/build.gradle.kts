@@ -27,11 +27,11 @@ val releaseSigningConfigured =
     listOf(releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword).all { it != null }
 
 android {
-    namespace = "com.s0ph13.drm"
+    namespace = "com.s0ph13.dmr"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.s0ph13.drm"
+        applicationId = "com.s0ph13.dmr"
         minSdk = 26
         targetSdk = 35
         versionCode = 2
