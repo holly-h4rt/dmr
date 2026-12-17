@@ -1,6 +1,6 @@
-# drm
+# dmr
 
-drm is a small, modern download manager for Android.
+dmr is a small, modern download manager for Android.
 
 ## Screenshots
 

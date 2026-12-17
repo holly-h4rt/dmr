@@ -16,7 +16,7 @@ Configure these in the repository settings:
 Generate the keystore once, back it up, and never commit it:
 
 ```bash
-keytool -genkeypair -v -keystore release.keystore -alias drm \
+keytool -genkeypair -v -keystore release.keystore -alias dmr \
   -keyalg RSA -keysize 4096 -validity 10000
 base64 -w0 release.keystore
 ```
@@ -30,7 +30,7 @@ Set the same values in `keystore.properties` at the repository root:
 ```properties
 storeFile=release.keystore
 storePassword=...
-keyAlias=drm
+keyAlias=dmr
 keyPassword=...
 ```
 

@@ -31,7 +31,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
-            <!-- Open http/https links with drm (appears in the link "Open with" chooser) -->
+            <!-- Open http/https links with dmr (appears in the link "Open with" chooser) -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
